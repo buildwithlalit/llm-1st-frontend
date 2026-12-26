@@ -9,13 +9,14 @@ type IndexedDoc = {
 };
 
 export default function DocumentsPage() {
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
   const [docs, setDocs] = useState<IndexedDoc[]>([]);
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState("");
 
   async function loadDocs() {
     try {
-      const res = await fetch("http://127.0.0.1:8000/documents");
+      const res = await fetch(`${API_URL}/documents`);
       if (res.ok) setDocs(await res.json());
     } catch {
       setStatus("Could not reach FastAPI backend.");
@@ -36,7 +37,7 @@ export default function DocumentsPage() {
     formData.append("file", file);
 
     try {
-      const res = await fetch("http://127.0.0.1:8000/ingest", {
+      const res = await fetch(`${API_URL}/ingest`, {
         method: "POST",
         body: formData,
       });
@@ -58,7 +59,7 @@ export default function DocumentsPage() {
   async function handleDelete(source: string) {
     try {
       const res = await fetch(
-        `http://127.0.0.1:8000/documents/${encodeURIComponent(source)}`,
+        `${API_URL}/documents/${encodeURIComponent(source)}`,
         { method: "DELETE" }
       );
       if (res.ok) {

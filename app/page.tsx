@@ -33,7 +33,7 @@ const [threadId, setThreadId] = useState<string>("default");
 
 async function loadThreads() {
   try {
-    const res = await fetch("API_URL/threads");
+    const res = await fetch(`${API_URL}/threads`);
     if (res.ok) setThreads(await res.json());
   } catch {}
 }
@@ -41,7 +41,7 @@ async function loadThreads() {
 async function openThread(id: string) {
   setThreadId(id);
   try {
-    const res = await fetch(`API_URL/threads/${id}`);
+    const res = await fetch(`${API_URL}/threads/${encodeURIComponent(id)}`);
     if (res.ok) setMessages(await res.json());
   } catch {}
 }
@@ -54,7 +54,7 @@ function handleNewChat() {
 
 async function handleDeleteThread(id: string, e: React.MouseEvent) {
   e.stopPropagation();
-  await fetch(`API_URL/threads/${id}`, { method: "DELETE" });
+  await fetch(`${API_URL}/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
   if (id === threadId) {
     handleNewChat();
   }
@@ -65,7 +65,7 @@ async function handleDeleteThread(id: string, e: React.MouseEvent) {
   useEffect(() => {
     loadThreads();
   openThread("default");
-  fetch("API_URL/history")
+  fetch(`${API_URL}/history`)
     .then((res) => res.json())
     .then((data) => setMessages(data))
     .catch(() => {});
@@ -80,7 +80,7 @@ async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
   formData.append("file", file);
 
   try {
-    const res = await fetch("API_URL/ingest", {
+    const res = await fetch(`${API_URL}/ingest`, {
       method: "POST",
       body: formData,
     });
@@ -109,7 +109,7 @@ async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
 }
 
 async function handleClear() {
-  await fetch("API_URL/clear", { method: "POST" });
+  await fetch(`${API_URL}/clear`, { method: "POST" });
   setMessages([]);
 }
 
@@ -127,7 +127,7 @@ async function handleClear() {
     setLoading(true);
 
     try {
-      const res = await fetch("API_URL/chat/stream", {
+      const res = await fetch(`${API_URL}/chat/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, thread_id: threadId }),
