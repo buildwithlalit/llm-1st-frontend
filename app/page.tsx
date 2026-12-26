@@ -15,6 +15,7 @@ type Message = {
 };
 
 export default function Home() {
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -32,7 +33,7 @@ const [threadId, setThreadId] = useState<string>("default");
 
 async function loadThreads() {
   try {
-    const res = await fetch("http://127.0.0.1:8000/threads");
+    const res = await fetch("API_URL/threads");
     if (res.ok) setThreads(await res.json());
   } catch {}
 }
@@ -40,7 +41,7 @@ async function loadThreads() {
 async function openThread(id: string) {
   setThreadId(id);
   try {
-    const res = await fetch(`http://127.0.0.1:8000/threads/${id}`);
+    const res = await fetch(`API_URL/threads/${id}`);
     if (res.ok) setMessages(await res.json());
   } catch {}
 }
@@ -53,7 +54,7 @@ function handleNewChat() {
 
 async function handleDeleteThread(id: string, e: React.MouseEvent) {
   e.stopPropagation();
-  await fetch(`http://127.0.0.1:8000/threads/${id}`, { method: "DELETE" });
+  await fetch(`API_URL/threads/${id}`, { method: "DELETE" });
   if (id === threadId) {
     handleNewChat();
   }
@@ -64,7 +65,7 @@ async function handleDeleteThread(id: string, e: React.MouseEvent) {
   useEffect(() => {
     loadThreads();
   openThread("default");
-  fetch("http://127.0.0.1:8000/history")
+  fetch("API_URL/history")
     .then((res) => res.json())
     .then((data) => setMessages(data))
     .catch(() => {});
@@ -79,7 +80,7 @@ async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
   formData.append("file", file);
 
   try {
-    const res = await fetch("http://127.0.0.1:8000/ingest", {
+    const res = await fetch("API_URL/ingest", {
       method: "POST",
       body: formData,
     });
@@ -108,7 +109,7 @@ async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
 }
 
 async function handleClear() {
-  await fetch("http://127.0.0.1:8000/clear", { method: "POST" });
+  await fetch("API_URL/clear", { method: "POST" });
   setMessages([]);
 }
 
@@ -126,7 +127,7 @@ async function handleClear() {
     setLoading(true);
 
     try {
-      const res = await fetch("http://127.0.0.1:8000/chat/stream", {
+      const res = await fetch("API_URL/chat/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, thread_id: threadId }),
