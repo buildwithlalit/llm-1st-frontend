@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import Link from "next/link";
+import BackendSelector from "../components/backend-selector";
+import { useBackendTarget } from "../components/backend-target";
 
 type IndexedDoc = {
   source: string;
@@ -9,23 +11,39 @@ type IndexedDoc = {
 };
 
 export default function DocumentsPage() {
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const { target } = useBackendTarget();
+  const API_URL = target.apiUrl;
   const [docs, setDocs] = useState<IndexedDoc[]>([]);
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState("");
 
-  async function loadDocs() {
+  const loadDocs = useCallback(async () => {
     try {
       const res = await fetch(`${API_URL}/documents`);
       if (res.ok) setDocs(await res.json());
     } catch {
       setStatus("Could not reach FastAPI backend.");
     }
-  }
+  }, [API_URL]);
 
   useEffect(() => {
-    loadDocs();
-  }, []);
+    let active = true;
+    fetch(`${API_URL}/documents`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (active) setDocs(data);
+      })
+      .catch(() => {
+        if (active) setStatus("Could not reach FastAPI backend.");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [API_URL]);
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -75,14 +93,15 @@ export default function DocumentsPage() {
     <main className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center p-4 sm:p-6">
       <div className="w-full max-w-2xl border border-zinc-800 rounded-xl bg-zinc-900 overflow-hidden shadow-lg">
         {/* Header */}
-        <header className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
           <div>
             <h1 className="font-semibold text-base">Indexed Documents</h1>
             <p className="text-xs text-zinc-400">
               rag_db.documents · .txt, .md, .pdf
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <BackendSelector disabled={uploading} />
             <label className="text-xs px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white cursor-pointer font-medium">
               {uploading ? "Indexing..." : "+ Upload Doc"}
               <input

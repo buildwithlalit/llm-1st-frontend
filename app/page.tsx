@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import BackendSelector from "./components/backend-selector";
+import { useBackendTarget } from "./components/backend-target";
 
 type ToolLog = {
   tool: string;
@@ -15,7 +17,8 @@ type Message = {
 };
 
 export default function Home() {
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const { target } = useBackendTarget();
+  const API_URL = target.apiUrl;
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,53 +26,61 @@ export default function Home() {
   const [hasStarted, setHasStarted] = useState(false);
 
   type ThreadSummary = {
-  thread_id: string;
-  title?: string;
-  updated_at?: string;
-};
+    thread_id: string;
+    title?: string;
+    updated_at?: string;
+  };
 
-const [threads, setThreads] = useState<ThreadSummary[]>([]);
-const [threadId, setThreadId] = useState<string>("default");
+  const [threads, setThreads] = useState<ThreadSummary[]>([]);
+  const [threadId, setThreadId] = useState<string>("default");
 
-async function loadThreads() {
-  try {
-    const res = await fetch(`${API_URL}/threads`);
-    if (res.ok) setThreads(await res.json());
-  } catch {}
-}
+  const loadThreads = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await fetch(`${API_URL}/threads`, { signal });
+      if (res.ok) setThreads(await res.json());
+    } catch {}
+  }, [API_URL]);
 
-async function openThread(id: string) {
-  setThreadId(id);
-  try {
-    const res = await fetch(`${API_URL}/threads/${encodeURIComponent(id)}`);
-    if (res.ok) setMessages(await res.json());
-  } catch {}
-}
-
-function handleNewChat() {
-  const newId = crypto.randomUUID();
-  setThreadId(newId);
-  setMessages([]);
-}
-
-async function handleDeleteThread(id: string, e: React.MouseEvent) {
-  e.stopPropagation();
-  await fetch(`${API_URL}/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
-  if (id === threadId) {
-    handleNewChat();
+  async function openThread(id: string) {
+    setThreadId(id);
+    try {
+      const res = await fetch(`${API_URL}/threads/${encodeURIComponent(id)}`);
+      if (res.ok) setMessages(await res.json());
+    } catch {}
   }
-  loadThreads();
-}
 
+  function handleNewChat() {
+    const newId = crypto.randomUUID();
+    setThreadId(newId);
+    setMessages([]);
+  }
+
+  async function handleDeleteThread(id: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    await fetch(`${API_URL}/threads/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (id === threadId) {
+      handleNewChat();
+    }
+    loadThreads();
+  }
 
   useEffect(() => {
-    loadThreads();
-  openThread("default");
-  fetch(`${API_URL}/history`)
-    .then((res) => res.json())
-    .then((data) => setMessages(data))
-    .catch(() => {});
-}, []);
+    const controller = new AbortController();
+    setThreadId("default");
+    setMessages([]);
+    setThreads([]);
+    void loadThreads(controller.signal);
+    fetch(`${API_URL}/history`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => setMessages(data))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [API_URL, loadThreads]);
 
 async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
   const file = e.target.files?.[0];
@@ -184,13 +195,19 @@ async function handleClear() {
     }
   }
 
+  function resetForTargetChange() {
+    setThreadId("default");
+    setMessages([]);
+    setThreads([]);
+  }
+
   if (!hasStarted) {
     return (
       <main className="h-dvh bg-zinc-950 text-zinc-100 flex items-center justify-center p-6">
         <section className="w-full max-w-2xl rounded-3xl border border-zinc-800 bg-zinc-900/80 px-8 py-12 text-center shadow-2xl sm:px-14 sm:py-16">
           <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-800/70 px-3 py-1.5 text-xs font-medium tracking-[0.2em] text-zinc-300">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            YOUR LOCAL AI
+            YOUR AI WORKSPACE
           </p>
           <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">
             Come on, chat.
@@ -199,10 +216,13 @@ async function handleClear() {
             Ask a question, explore your documents, and let&apos;s figure it out
             together.
           </p>
+          <div className="mt-7 flex justify-center">
+            <BackendSelector />
+          </div>
           <button
             type="button"
             onClick={() => setHasStarted(true)}
-            className="mt-9 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+            className="mt-7 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
           >
             Let&apos;s go
             <span aria-hidden="true">&rarr;</span>
@@ -265,12 +285,16 @@ async function handleClear() {
           {/* Header */}
           <header className="shrink-0 px-4 py-3 border-b border-zinc-800 flex items-center justify-between gap-3">
             <div>
-              <h1 className="font-semibold text-base">Local Agent Chat</h1>
+              <h1 className="font-semibold text-base">Agent Chat</h1>
               <p className="text-xs text-zinc-400">
-                gemma4:12b · FastAPI · MongoDB
+                Switch between your local and production backend
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <BackendSelector
+                disabled={loading || uploading}
+                onTargetChange={resetForTargetChange}
+              />
               <label className="text-xs px-2.5 py-1 rounded-md border border-zinc-700 hover:bg-zinc-800 text-zinc-300 cursor-pointer">
                 {uploading ? "Indexing..." : "Upload Doc"}
                 <input
@@ -339,8 +363,19 @@ async function handleClear() {
               </div>
             ))}
 
-            {loading && (
-              <div className="text-xs text-zinc-400 italic">Thinking...</div>
+            {loading && !messages[messages.length - 1]?.content && (
+              <div
+                className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800/80 px-3 py-2 text-sm text-zinc-300"
+                role="status"
+                aria-label="Assistant is thinking"
+              >
+                <span>Thinking</span>
+                <span className="inline-flex items-center gap-1" aria-hidden="true">
+                  <span className="thinking-dot h-1.5 w-1.5 rounded-full bg-blue-400" />
+                  <span className="thinking-dot h-1.5 w-1.5 rounded-full bg-blue-400" />
+                  <span className="thinking-dot h-1.5 w-1.5 rounded-full bg-blue-400" />
+                </span>
+              </div>
             )}
           </div>
 
